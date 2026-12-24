@@ -1,0 +1,5 @@
+# Unit tests and offline parity, without the notebook stack
+-r requirements-api.txt
+httpx2==2.18.1
+pandas==3.0.3
+requests==2.32.5

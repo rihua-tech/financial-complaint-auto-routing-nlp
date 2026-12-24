@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Financial Complaint Router</title>
+  <link rel="stylesheet" href="static/styles.css">
+  <script defer src="static/app.js"></script>
+</head>
+<body>
+  <header>
+    <nav class="wrap" aria-label="Project links">
+      <a class="brand" href="https://rihua.dev/">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 16h5c7 0 4-10 11-10h4M11 16c7 0 4 10 11 10h4"/><circle cx="6" cy="16" r="3"/><circle cx="26" cy="6" r="3"/><circle cx="26" cy="26" r="3"/></svg>
+        <span>Rihua<span class="surname"> Van Steenburgh</span></span>
+      </a>
+      <a href="https://rihua.dev/projects/financial-complaint-auto-routing-nlp">Case study
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>
+      </a>
+      <a href="https://github.com/rihua-tech/financial-complaint-auto-routing-nlp">GitHub
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>
+      </a>
+      <button id="theme" type="button" aria-label="Dark theme" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>
+      </button>
+    </nav>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <div class="title"><h1>Financial Complaint Router</h1><span class="model">V1 · TF-IDF + Linear SVM</span></div>
+      <p>Classify financial complaints across eight product categories and explore when the model recommends human review.</p>
+    </div>
+
+    <div class="workspace">
+      <section class="panel">
+        <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9ZM14 3v6h6M8 12h8M8 16h6"/></svg>Complaint example</h2>
+        <label for="example">Select a synthetic example</label>
+        <div class="picker">
+          <select id="example" aria-describedby="example-help" disabled><option>Loading examples…</option></select>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </div>
+        <small id="example-help">Each prediction runs the trained model in real time.</small>
+        <blockquote id="text"></blockquote>
+        <div class="actions">
+          <button class="primary" id="run" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 4 12 8-12 8Z"/></svg>
+            <span>Run prediction</span>
+          </button>
+          <button id="reset" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M4 10a8 8 0 1 1 1 7"/></svg>Reset
+          </button>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="recommendation">
+        <h2 id="recommendation"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><path d="M7 12h2c4 0 2-7 7-7h5m-3-3 3 3-3 3M9 12c4 0 2 7 7 7h5m-3-3 3 3-3 3"/></svg>Routing recommendation</h2>
+        <div id="empty">
+          <svg class="diagram" viewBox="0 0 200 100" aria-hidden="true">
+            <path class="flow" d="M42 50h22m36 0h14c16 0 5-29 24-29h16m-40 29c16 0 5 29 24 29h16"/>
+            <rect x="6" y="30" width="36" height="40" rx="7"/><path d="M16 42h16m-16 8h16m-16 8h10"/>
+            <rect class="fork" x="66" y="34" width="32" height="32" rx="6" transform="rotate(45 82 50)"/>
+            <path d="m75 50 8 0 5-6m-5 6 5 6"/>
+            <circle cx="172" cy="21" r="17"/><path d="m165 21 5 5 9-10"/>
+            <circle cx="172" cy="79" r="17"/><circle cx="172" cy="75" r="4"/><path d="M164 87c1-8 15-8 16 0"/>
+          </svg>
+          <h3 id="empty-title">Ready to predict</h3>
+          <p id="hint">Choose an example and run a prediction to see the predicted category and both score checks.</p>
+        </div>
+        <div id="result" hidden>
+          <div id="decision"></div>
+          <p class="caption">Predicted category</p>
+          <h3 id="category"></h3>
+          <dl>
+            <div><dt>Top decision score</dt><dd id="top"></dd></div>
+            <div><dt>Score margin</dt><dd id="margin"></dd></div>
+          </dl>
+          <p id="reason"></p>
+          <small id="semantics"></small>
+        </div>
+        <div role="status" class="sr-only" id="announcement"></div>
+      </section>
+    </div>
+    <p class="disclaimer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6Z"/><path d="m9 12 2 2 4-5"/></svg><span>Portfolio demonstration using synthetic examples. Not intended for real complaint handling.</span></p>
+
+    <section class="process">
+      <h2>How it works</h2>
+      <ol>
+        <li><h3>Clean the text</h3><p>Remove URLs and normalize spaces while preserving punctuation.</p></li>
+        <li><h3>Extract features</h3><p>TF-IDF weights individual words and word pairs using a fixed vocabulary.</p></li>
+        <li><h3>Score eight categories</h3><p>A linear SVM scores each product. The highest score suggests a category.</p></li>
+        <li><h3>Check both thresholds</h3><p>The top score and its lead over the runner-up must both meet their minimums.</p></li>
+      </ol>
+    </section>
+    <section class="performance">
+      <h2 id="performance-title">Model performance</h2>
+      <p>Offline evaluation of the frozen V1 model.</p>
+      <table aria-labelledby="performance-title" aria-describedby="accuracy-note">
+        <thead>
+          <tr>
+            <th scope="col">Evaluation</th>
+            <th scope="col">Test records</th>
+            <th scope="col">Auto-routing coverage</th>
+            <th scope="col">Routed accuracy</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">2024 Internal Test</th>
+            <td><span aria-hidden="true">Test records</span>6,609</td>
+            <td><span aria-hidden="true">Auto-routing coverage</span>77.05%</td>
+            <td><span aria-hidden="true">Routed accuracy</span>95.03%</td>
+          </tr>
+          <tr>
+            <th scope="row">2025 Out-of-Time Test<small>Primary leakage-resistant cohort</small></th>
+            <td><span aria-hidden="true">Test records</span>30,156</td>
+            <td><span aria-hidden="true">Auto-routing coverage</span>72.51%</td>
+            <td><span aria-hidden="true">Routed accuracy</span>92.03%</td>
+          </tr>
+        </tbody>
+      </table>
+      <p id="accuracy-note">Routed accuracy measures accuracy among automatically routed complaints.</p>
+      <details>
+        <summary>Why Linear SVM instead of DistilBERT?</summary>
+        <p>DistilBERT achieved a higher Macro F1 on the 2024 benchmark (0.795 vs. 0.767).
+          In the retrospective comparison on the 2025 primary cohort, DistilBERT routed more
+          complaints automatically (75.71% vs. 72.51%) with a slightly higher misroute rate
+          (8.26% vs. 7.97%).</p>
+        <p>This demo uses Linear SVM for its lightweight inference and lower observed
+          misroute rate. DistilBERT remains an offline challenger pending further independent validation.</p>
+      </details>
+    </section>
+    <footer>Recommendations do not send complaints to an operational review queue.</footer>
+  </main>
+</body>
+</html>

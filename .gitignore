@@ -19,6 +19,17 @@ models/*
 *.csv
 *.joblib
 *.pkl
+*.npz
+*.npy
+*.parquet
+*.safetensors
+*.pt
+*.bin
+
+# Local environment secrets
+.env
+.env.*
+!.env.example
 
 # System files
 .DS_Store
