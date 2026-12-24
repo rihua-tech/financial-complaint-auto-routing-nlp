@@ -10,7 +10,7 @@ from typing import Literal
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 from starlette.datastructures import Headers, MutableHeaders
@@ -136,6 +136,14 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Financial Complaint Router", lifespan=lifespan, docs_url=None, redoc_url=None)
 app.add_middleware(DemoGuard)
+
+
+# Resolve relative asset and API URLs from the root before StaticFiles handles the path.
+@app.get("/static/index.html", include_in_schema=False)
+def redirect_static_index():
+    return RedirectResponse("/", status_code=307)
+
+
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 

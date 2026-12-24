@@ -46,6 +46,16 @@ class DemoTests(TestCase):
                 self.assert_security_headers(self.client.get(path), 200)
         self.assert_security_headers(self.client.get("/missing"), 404)
 
+    def test_static_index_redirects_once_to_root(self):
+        page = self.client.get("/static/index.html", follow_redirects=True)
+        self.assertEqual(len(page.history), 1)
+        redirect = page.history[0]
+        self.assert_security_headers(redirect, 307)
+        self.assertEqual(redirect.headers["location"], "/")
+        self.assert_security_headers(page, 200)
+        self.assertEqual(page.url.path, "/")
+        self.assertEqual(page.content, self.client.get("/", follow_redirects=False).content)
+
     def test_security_headers_on_rejected_requests(self):
         path = "/v1/route"
         self.assert_security_headers(self.post(example_id="unknown"), 422)

@@ -27,6 +27,20 @@ class DemoBrowserTests(unittest.TestCase):
     def open_demo(self):
         self.page.goto("http://localhost:8057/")
 
+    def test_static_index_loads_assets_and_initial_prediction_at_root(self):
+        root = "http://localhost:8057/"
+        page = self.page
+        responses = {}
+        page.on("response", lambda response: responses.update({response.url: response.status}))
+        with page.expect_response(root + "v1/route") as prediction:
+            page.goto(root + "static/index.html")
+        self.assertEqual(page.url, root)
+        for path in ("static/styles.css", "static/app.js", "v1/examples", "v1/route"):
+            self.assertEqual(responses.get(root + path), 200, path)
+        expect(page.locator("#result")).to_be_visible()
+        expect(page.locator("#category")).to_have_text(prediction.value.json()["predicted_category"])
+        self.assertEqual(self.posts, [{"example_id": "mortgage_01"}])
+
     def test_initial_prediction_reset_and_manual_run(self):
         page = self.page
         with page.expect_response("**/v1/route") as response:

@@ -66,21 +66,51 @@ Open [the local demo](http://localhost:8057/). The container listens on
 `docker start complaint-router-57` for an existing container. A rebuilt image
 requires a new container.
 
+## Private deployment preflight
+
+Git contains the code and excludes the fitted V1 model to keep learned data
+out of repository history. The private Docker build needs a trusted local
+`models/best_tfidf_classifier.joblib`. Keep both the image and build cache
+private because their layers can contain the model.
+
+Complete these checks and obtain owner approval before any deployment.
+
+- From the repository root, run `gcloud meta list-files-for-upload` with the
+  Google Cloud CLI. Compare the full list against the 12 files allowed by
+  `.dockerignore` plus `Dockerfile` and `.dockerignore` itself. Stop if any
+  file is missing or unexpected. Git status alone cannot verify this list.
+- Verify that Cloud Build staging storage and Artifact Registry are private
+  and only authorized identities have the required permissions.
+- Before public access, verify that neither the application nor its static
+  file routes can serve the model. Check that both
+  `/models/best_tfidf_classifier.joblib` and `/static/best_tfidf_classifier.joblib`
+  return 404.
+
 ## Local browser regression tests (PowerShell)
 
-Run from the repository root with Docker running. These four Playwright tests
-use the live demo and are separate from CI's `test_*.py` suite. Reuse the
-existing environment and container. Skip `docker start` if it is already running.
+Playwright is optional and used only for local browser tests against the live
+demo. It is separate from production dependencies and CI's `test_*.py` suite.
+From the repository root, check the active development environment first.
 
 ```powershell
 conda activate complaint-deploy
-python -c "import playwright.sync_api"
-docker start complaint-router-57
-Invoke-RestMethod http://localhost:8057/health
-python tests/browser_demo.py -v
+python -m pip show playwright
 ```
 
-Wait for `status` to be `ok` and a model version to appear before testing.
+If the package is missing, run `python -m pip install playwright` in that
+environment. Reuse a compatible Chromium installation with `CHROMIUM_PATH`
+as shown below. Only if no compatible browser is available, run
+`python -m playwright install chromium`.
+
+With Docker running, start the existing container if needed and check readiness.
+
+```powershell
+docker start complaint-router-57
+Invoke-RestMethod http://localhost:8057/health
+```
+
+Wait for `status` to be `ok` and a model version to appear, then run
+`python tests/browser_demo.py -v`.
 If the connection fails during startup, retry the health check. For a persistent
 failure, check `docker ps -a --filter name=complaint-router-57` and
 `docker logs --tail 20 complaint-router-57`. A missing Python import means
