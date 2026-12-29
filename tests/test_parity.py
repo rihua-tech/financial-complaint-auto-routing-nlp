@@ -7,9 +7,25 @@ import numpy as np
 
 from scripts.verify_v1_parity import check_records, reference_routes, VerificationError
 from src.inference import ComplaintRouter, Prediction
+from src.routing_rules import route_from_scores
 
 
 class ParityTests(TestCase):
+    def test_serving_matches_reference_on_ties_and_locked_boundaries(self):
+        labels = ["z", "a", "b"]
+        scores = np.array([
+            [1., 0., 1.], [-1., 0., 0.], [1., 1., 1.],
+            [-.65, -1., .08], [np.nextafter(.08, 0), -1., -2.],
+            [.73, 0., -1.], [np.nextafter(.73, 0), 0., -1.],
+        ])
+        ref = reference_routes(labels, scores)
+        for i, row in enumerate(scores):
+            with self.subTest(row=i):
+                result = route_from_scores(labels, row, min_top_score=.08, min_score_margin=.73)
+                self.assertEqual(result["predicted_label"], ref["prediction"][i])
+                for key in ("top_score", "second_score", "score_margin", "routing_decision", "review_reason"):
+                    self.assertEqual(result[key], ref[key][i])
+
     def test_notebook_thresholds_and_review_reasons(self):
         scores = np.array([
             [-.65, -1., .08],   # Both exactly at the inclusive minimum.

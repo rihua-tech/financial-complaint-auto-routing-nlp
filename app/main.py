@@ -1,26 +1,32 @@
 """Single-origin, synthetic-only portfolio demo."""
 
 import builtins
+from collections import deque
 from contextlib import asynccontextmanager
 import json
+from math import ceil
 from pathlib import Path
 import sys
-from time import perf_counter
+from threading import Lock
+from time import monotonic, perf_counter
 from typing import Literal
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.requests import ClientDisconnect
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.examples import EXAMPLES
-from src.inference import ComplaintRouter
+from src.inference import ComplaintRouter, MODEL_VERSION
 
 STATIC = Path(__file__).parent / "static"
 MAX_BODY = 512
+REVALIDATE = "private, no-cache"
+CACHEABLE = {"/static/" + name for name in ("app.js", "styles.css", "InterVariable.woff2", "OFL.txt")}
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'none'; "
                                "frame-ancestors 'none'; form-action 'none'",
@@ -36,10 +42,69 @@ def error(status: int, detail: str) -> JSONResponse:
     return JSONResponse({"detail": detail}, status_code=status)
 
 
-def log_prediction(event: dict) -> None:
+def rate_limited(wait: int, *, homepage: bool) -> Response:
+    headers = {"Retry-After": str(wait)}
+    if not homepage:
+        return JSONResponse({"detail": "Too many requests. Please try again shortly."},
+                            status_code=429, headers=headers)
+    unit = "second" if wait == 1 else "seconds"
+    return HTMLResponse(f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Demo busy | Financial Complaint Router</title>
+</head>
+<body>
+  <main>
+    <h1>Financial Complaint Router</h1>
+    <p>The demo is busy. Please wait {wait} {unit} before trying again.</p>
+    <a href="/">Try the demo again</a>
+  </main>
+</body>
+</html>""", status_code=429, headers=headers)
+
+
+def log_event(event: dict) -> None:
     # Keep the newline in the same write so concurrent requests cannot split events.
     sys.stdout.write(json.dumps(event) + "\n")
     sys.stdout.flush()
+
+
+def log_failure(event: str, exc: Exception) -> None:
+    # Even a custom exception's class name can contain private data.
+    kind = type(exc)
+    log_event({
+        "severity": "ERROR", "event": event, "status": 500,
+        "exception_type": kind.__name__ if getattr(builtins, kind.__name__, None) is kind else "Exception",
+        "model_version": MODEL_VERSION,
+    })
+
+
+class RequestLimits:
+    """Process-local rolling minutes. Store admission times only, never client identifiers."""
+
+    def __init__(self, clock=monotonic):
+        self.clock = clock
+        self.lock = Lock()
+        self.requests = deque(maxlen=600)
+        self.posts = deque(maxlen=60)
+
+    def retry_after(self, method: str) -> int:
+        windows = (self.requests, self.posts) if method == "POST" else (self.requests,)
+        with self.lock:
+            now = self.clock()
+            wait = 0
+            for window in windows:
+                while window and window[0] <= now - 60:
+                    window.popleft()
+                if len(window) == window.maxlen:
+                    wait = max(wait, ceil(window[0] + 60 - now), 1)
+            if not wait:
+                for window in windows:
+                    window.append(now)
+            return wait
 
 
 def unique_fields(pairs):
@@ -63,11 +128,21 @@ class DemoGuard:
             nonlocal started
             if message["type"] == "http.response.start":
                 started = True
-                MutableHeaders(scope=message).update(SECURITY_HEADERS)
+                headers = MutableHeaders(scope=message)
+                headers.update(SECURITY_HEADERS)
+                if scope["path"] in CACHEABLE and message["status"] in (200, 206, 304):
+                    headers["Cache-Control"] = REVALIDATE
             await send(message)
 
         try:
-            if scope["query_string"]:
+            method, path = scope["method"], scope["path"]
+            homepage = method == "GET" and path == "/"
+            if not (method == "GET" and path == "/health" and not scope["query_string"]):
+                wait = scope["app"].state.limits.retry_after(method)
+                if wait:
+                    response = rate_limited(wait, homepage=homepage)
+                    return await response(scope, receive, secure_send)
+            if scope["query_string"] and not homepage:
                 return await error(400, "Query parameters are disabled.")(scope, receive, secure_send)
             if scope["method"] == "POST":
                 headers = Headers(scope=scope)
@@ -94,7 +169,11 @@ class DemoGuard:
 
                 receive = replay
             await self.app(scope, receive, secure_send)
-        except Exception:
+        except ClientDisconnect:
+            # The peer is gone. Neither send a response nor report an application error.
+            return
+        except Exception as exc:
+            log_failure("request_error", exc)
             if not started:
                 await error(500, "Service unavailable. Please retry.")(scope, receive, secure_send)
 
@@ -130,6 +209,7 @@ class RouteResponse(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    app.state.limits = RequestLimits()
     app.state.router = ComplaintRouter()
     yield
 
@@ -182,17 +262,9 @@ def route(payload: RouteRequest, request: Request):
     try:
         result = RouteResponse.model_validate(router.route(EXAMPLES[payload.example_id][1]))
     except Exception as exc:
-        # Custom exception names can contain arbitrary data. Log only built-in types.
-        kind = type(exc)
-        log_prediction({
-            "severity": "ERROR",
-            "event": "prediction_error",
-            "status": 500,
-            "exception_type": kind.__name__ if getattr(builtins, kind.__name__, None) is kind else "Exception",
-            "model_version": router.model_version,
-        })
+        log_failure("prediction_error", exc)
         return error(500, "Prediction unavailable. Please retry.")
-    log_prediction({
+    log_event({
         "event": "prediction",
         "status": 200,
         "latency_ms": round((perf_counter() - start) * 1000, 2),

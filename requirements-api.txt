@@ -1,4 +1,4 @@
-# Serving only, Python 3.11.15. Keep numerical pins aligned with requirements.txt.
+# Serving only, Python 3.11 (container 3.11.18). Keep numerical pins aligned with requirements.txt.
 numpy==2.4.6
 scipy==1.16.3
 scikit-learn==1.9.0
