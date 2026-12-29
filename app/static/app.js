@@ -3,11 +3,13 @@
 const byId = id => document.getElementById(id);
 const select = byId("example");
 const run = byId("run");
+const runLabel = run.querySelector("span");
 const reset = byId("reset");
 const defaultExample = "mortgage_01";
 const readyHint = byId("hint").textContent;
 let examples = [];
 let active;
+let coolingDown = false;
 
 byId("theme").onclick = event => {
   const dark = document.documentElement.classList.toggle("dark");
@@ -25,8 +27,10 @@ function showMessage(title, hint) {
 function changeExample() {
   active?.abort();
   active = null;
-  run.disabled = false;
   byId("text").textContent = examples[select.selectedIndex].text;
+  if (coolingDown) return;
+  run.disabled = false;
+  runLabel.textContent = "Run prediction";
   showMessage("Ready to predict", readyHint);
 }
 
@@ -66,7 +70,7 @@ function explain(r) {
   return "This example needs a person to review it.";
 }
 
-function showResult(r, manual) {
+function showResult(r) {
   const review = r.routing_decision === "human_review";
   const autoLabel = window.matchMedia("(max-width: 370px)").matches
     ? "Auto-route recommended" : "Automatic routing recommended";
@@ -82,22 +86,46 @@ function showResult(r, manual) {
   byId("result").hidden = false;
   byId("announcement").textContent = [status, byId("category").textContent, explain(r)].join(". ");
   const result = byId("result");
-  if (manual && window.matchMedia("(max-width: 850px)").matches
+  if (window.matchMedia("(max-width: 850px)").matches
       && result.getBoundingClientRect().bottom > window.innerHeight) {
     // Keep keyboard focus on Run. Instant positioning also respects reduced motion.
     result.scrollIntoView({ block: "nearest", behavior: "instant" });
   }
 }
 
+function allowRetry(hadFocus) {
+  run.disabled = false;
+  runLabel.textContent = examples.length ? "Run prediction" : "Retry loading";
+  if (hadFocus && document.activeElement === document.body) run.focus({ preventScroll: true });
+}
+
+function rateLimited(response, hadFocus) {
+  const seconds = Math.max(1, Math.ceil(Number(response.headers.get("Retry-After")) || 60));
+  coolingDown = true;
+  runLabel.textContent = "Please wait";
+  showMessage("The demo is busy", `Please try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`);
+  setTimeout(() => {
+    coolingDown = false;
+    allowRetry(hadFocus);
+    showMessage("Ready to retry", "You can try again now.");
+  }, seconds * 1000);
+}
+
 async function request(path, options, onSuccess) {
-  if (active) return;
+  if (active || coolingDown) return;
   const controller = new AbortController();
   active = controller;
   const hadFocus = document.activeElement === run;
   run.disabled = true;
-  const timer = setTimeout(() => controller.abort(), 15000);
+  runLabel.textContent = examples.length ? "Running…" : "Loading…";
+  const slow = setTimeout(() => {
+    if (active === controller) showMessage("Still working…", "The first request can take a little longer.");
+  }, 4000);
+  const timer = setTimeout(() => controller.abort(), 30000);
   try {
     const response = await fetch(path, { ...options, signal: controller.signal });
+    if (active !== controller) return;
+    if (response.status === 429) return rateLimited(response, hadFocus);
     if (!response.ok) throw new Error();
     const data = await response.json();
     if (active === controller) onSuccess(data);
@@ -105,22 +133,20 @@ async function request(path, options, onSuccess) {
     if (active !== controller) return;
     if (!examples.length) {
       select.replaceChildren(new Option("Examples unavailable"));
-      run.querySelector("span").textContent = "Retry loading";
     }
     showMessage("Service unavailable", "Please try again in a moment.");
   } finally {
+    clearTimeout(slow);
     clearTimeout(timer);
     if (active === controller) {
       active = null;
-      run.disabled = false;
-      if (hadFocus && document.activeElement === document.body) run.focus({ preventScroll: true });
+      if (!coolingDown) allowRetry(hadFocus);
     }
   }
 }
 
 async function loadExamples() {
-  run.querySelector("span").textContent = "Run prediction";
-  showMessage("Loading examples…", "");
+  showMessage("Loading examples…", "The demo may take a moment to start.");
   await request("v1/examples", {}, data => {
     if (!data.some(item => item.example_id === defaultExample)) throw new Error();
     select.replaceChildren(...data.map(item => new Option(item.title, item.example_id)));
@@ -128,19 +154,19 @@ async function loadExamples() {
     select.value = defaultExample;
     select.disabled = reset.disabled = false;
     byId("text").textContent = examples[select.selectedIndex].text;
+    showMessage("Ready to predict", readyHint);
   });
-  if (examples.length) predict(false);
 }
 
-function predict(manual) {
-  if (active) return;
+function predict() {
+  if (active || coolingDown) return;
   showMessage("Running prediction…", "Checking the selected example against all eight categories.");
   return request("v1/route", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ example_id: select.value }),
-  }, data => showResult(data, manual));
+  }, showResult);
 }
 
-run.onclick = () => examples.length ? predict(true) : loadExamples();
+run.onclick = () => examples.length ? predict() : loadExamples();
 loadExamples();

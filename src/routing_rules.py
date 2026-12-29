@@ -85,7 +85,8 @@ def route_from_scores(
     if not np.isfinite(scores).all():
         return _review_decision("non_finite_scores")
 
-    descending_indices = np.argsort(scores, kind="stable")[::-1]
+    # Preserve the reference argmax's first class when top scores tie.
+    descending_indices = np.argsort(-scores, kind="stable")
     top_index = int(descending_indices[0])
     second_index = int(descending_indices[1])
     top_score = float(scores[top_index])

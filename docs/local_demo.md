@@ -1,6 +1,8 @@
 # Frozen V1 demo — local development
 
 Portfolio demonstration using synthetic examples. Not intended for real complaint handling.
+See [Cloud Run operations](cloud_run_operations.md) for the private baseline,
+candidate request limits and incident procedures.
 
 ## Environment and offline checks
 
@@ -49,7 +51,7 @@ exit means verification failed.
 ## Run locally
 
 ```powershell
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8057 --no-access-log
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8057 --no-proxy-headers --no-access-log
 ```
 
 Alternatively, build with the local Docker engine. The image contains the trusted
@@ -88,8 +90,9 @@ Complete these checks and obtain owner approval before any deployment.
 
 ## Local browser regression tests (PowerShell)
 
-Playwright is optional and used only for local browser tests against the live
-demo. It is separate from production dependencies and CI's `test_*.py` suite.
+Playwright exercises a running local build of this branch. It is separate from
+production dependencies and CI's `test_*.py` suite. A page load selects the
+first example. Choose **Run prediction** to request inference.
 From the repository root, check the active development environment first.
 
 ```powershell
@@ -102,18 +105,22 @@ environment. Reuse a compatible Chromium installation with `CHROMIUM_PATH`
 as shown below. Only if no compatible browser is available, run
 `python -m playwright install chromium`.
 
-With Docker running, start the existing container if needed and check readiness.
+For an isolated candidate, choose an unused local tag and container name.
+Keep the existing demo on 8057 intact. PowerShell example:
 
 ```powershell
-docker start complaint-router-57
-Invoke-RestMethod http://localhost:8057/health
+docker build --platform linux/amd64 --provenance=false -t complaint-router:local-review .
+docker run -d --name complaint-router-local-review -p 127.0.0.1::8080 --cpus 1 --memory 512m --memory-swap 512m complaint-router:local-review
+$env:DEMO_PORT = (docker port complaint-router-local-review 8080/tcp).Split(':')[-1]
+Invoke-RestMethod "http://127.0.0.1:$env:DEMO_PORT/health"
 ```
 
 Wait for `status` to be `ok` and a model version to appear, then run
 `python tests/browser_demo.py -v`.
 If the connection fails during startup, retry the health check. For a persistent
-failure, check `docker ps -a --filter name=complaint-router-57` and
-`docker logs --tail 20 complaint-router-57`. A missing Python import means
+failure, check `docker ps -a --filter name=complaint-router-local-review` and
+`docker logs --tail 20 complaint-router-local-review`. The tests use loopback
+and default to port 8057 if `DEMO_PORT` is unset. A missing Python import means
 you should check the active environment with `conda info --envs`.
 
 If Playwright reports that the executable does not exist, its expected browser
@@ -166,7 +173,8 @@ a suggested product, routing recommendation, review reason, score and margin,
 inclusive minimums, pass flags, model version and interpretation. The SVM signals
 are uncalibrated. No recommendation enters an operational queue.
 
-The container disables access logs. Prediction logs contain only event, outcome,
+Requests exceeding either rolling limit receive HTTP 429 with a `Retry-After`
+delay in seconds. The container disables access logs. Prediction logs contain only event, outcome,
 status, latency and model version on success. A failed prediction emits one
 JSON error with severity, event, status, a safe exception type and model version.
 Use synthetic examples exclusively. Cloud
