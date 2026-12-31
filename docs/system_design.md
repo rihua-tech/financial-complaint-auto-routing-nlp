@@ -2,13 +2,48 @@
 
 ## Scope
 
-This repository implements a notebook-centered AI/NLP business solution prototype for CFPB complaint classification, leakage-safe evaluation, selective routing with human review, and champion-challenger analysis. The completed evidence includes the Version 1 TF-IDF + Linear SVM benchmark, the frozen Version 2 DistilBERT challenger, a shared 2024 matched comparison, and a retrospective 2025 comparison. It does not implement a production prediction service.
+The [public portfolio demo](https://complaint-router-q2eotyfsja-ue.a.run.app/) runs the frozen V1 TF-IDF + Linear SVM pipeline on synthetic examples. The offline research workflow compares V1 with the frozen V2 DistilBERT challenger on historical CFPB data. Only V1 serves requests. Neither workflow processes live financial complaints.
 
-## Architecture
+## Public Demo Architecture
+
+```mermaid
+flowchart TD
+    Browser["Browser · Select a synthetic example"] -->|"HTTPS POST /v1/route · example ID"| Cloud["Google Cloud Run"]
+    Cloud --> API["FastAPI in Docker · Rate limit and validate ID"]
+    API --> Lookup["Look up synthetic text"]
+    Lookup --> Clean["Preprocessing · Remove URLs and normalize whitespace"]
+    Clean --> Features["Frozen TF-IDF vectorizer"]
+    Features --> SVM["Linear SVM · Score eight categories"]
+    SVM --> Gate{"Both routing thresholds met?"}
+    Gate -->|Yes| Auto["Auto-Route recommendation"]
+    Gate -->|No| Review["Human Review recommendation"]
+    Auto --> Result["Browser · Display category, scores and explanation"]
+    Review --> Result
+```
+
+FastAPI serves the web interface and the 11 synthetic examples from the same origin. The browser loads the catalog from `GET /v1/examples` and waits for **Run prediction**. The prediction request contains only an `example_id`. Unknown IDs, extra fields and free-text submissions are rejected before inference. `GET /health` returns service status and model version.
+
+The server runs fresh inference for each valid request. Auto-Route requires a top decision score of at least **0.08** and a lead of at least **0.73** over the second score. A tie or a failed threshold yields Human Review. Scores are uncalibrated. The browser displays the recommendation without dispatching a case or creating a review task.
+
+### Runtime and safeguards
+
+| Control | Implementation |
+| --- | --- |
+| Serving | One non-root Uvicorn worker on port 8080. Startup checks the V1 artifact size and SHA-256 checksum before loading it. |
+| Resources | 1 vCPU, 512 MiB memory, concurrency 10 and a 30-second request timeout. Cloud Run uses request-based billing with a configured maximum of one instance. The service scales to zero when idle, so the next request may incur a cold start. |
+| Access | A service-level Invoker grant allows public requests with the IAM check enabled. Artifact Registry stays private. The dedicated runtime service account has no project roles or user-managed keys. |
+| Request limits | Each process admits up to 600 requests per rolling 60 seconds, including up to 60 POSTs. Only plain `GET /health` is exempt. Invalid POSTs count. HTTP 429 includes `Retry-After`. |
+| Privacy | The app logs prediction outcome, status, latency, event type and model version. It sanitizes errors and disables access logs. Hosting logs may include IP addresses and URLs. |
+
+The in-memory limits are shared across visitors. Restarts reset them and additional workers or instances would have separate counters. These controls cannot guarantee availability or a spending ceiling.
+
+See the [Cloud Run operations runbook](cloud_run_operations.md) for release checks, spending controls and the required withdrawal of public access before rollback.
+
+## Offline Research Architecture
 
 ```mermaid
 flowchart LR
-    subgraph Completed["Completed internal prototype"]
+    subgraph Completed["Offline research and evaluation"]
         A[Public CFPB API] --> B[Local Git-ignored CSV]
         B --> C[Validation and light text cleaning]
         C --> D[Duplicate and label-conflict remediation]
@@ -36,7 +71,7 @@ flowchart LR
     end
 
     subgraph Future["Future production components"]
-        M[Prediction API or batch service]
+        M[Authenticated complaint intake or batch service]
         N[Human-review dashboard]
         O[Secure operational storage]
         P[Monitoring and drift detection]
@@ -45,7 +80,7 @@ flowchart LR
     end
 ```
 
-The completed and future subgraphs are intentionally separate. The repository produces model and routing evidence; it does not connect the prototype to live complaint intake or downstream business systems.
+The 2024 matched benchmark and retrospective 2025 comparison measure offline model performance. The future production components are separate from both the research pipeline and the public demo.
 
 ## Component Status
 
@@ -73,8 +108,8 @@ The completed and future subgraphs are intentionally separate. The repository pr
 | Retrospective 2025 V1-versus-V2 comparison | Completed | `reports/v2_2025_retrospective_results.md`; primary is headline, secondary is sensitivity |
 | Version 1 and Version 2 model cards | Completed | `reports/model_card.md`, `reports/v2_model_card.md` |
 | Aggregate reporting | Completed | Version 1 and Version 2 reports, model cards, and aggregate figures |
-| Fitted model artifacts | Local only | Git-ignored; not distributed in the repository |
-| Prediction interface | Not implemented | No supported inference module, API, CLI, or batch service is provided |
+| Fitted model artifacts | Excluded from Git | Private serving image includes V1 only. V2 stays local. |
+| Public V1 demo | Deployed | [Inference](../src/inference.py), [FastAPI](../app/main.py), [synthetic catalog](../app/examples.py) and [browser tests](../tests/browser_demo.py) |
 | Production deployment | Not implemented or approved | Future work |
 
 ## Completed Data Flow
@@ -102,7 +137,7 @@ Processed CSV files remain local and Git-ignored.
 
 Normalized cleaned text is represented by a stable SHA-256 grouping key. Conflicting-label groups are excluded, repeated same-label groups are reduced to one representative, and group-aware partitioning prevents normalized text from crossing development and final-test boundaries.
 
-The Version 1 Scikit-learn pipeline combines TF-IDF and Linear SVM. Version 2 applies the frozen DistilBERT tokenizer to the same leakage-safe development boundary, uses five fixed development folds for OOF evidence, and trains one final model on all 26,433 development rows. Both fitted artifacts remain local and Git-ignored; neither is a committed deployable artifact.
+The Version 1 Scikit-learn pipeline combines TF-IDF and Linear SVM. Version 2 applies the frozen DistilBERT tokenizer to the same leakage-safe development boundary, uses five fixed development folds for OOF evidence, and trains one final model on all 26,433 development rows. Both fitted artifacts remain Git-ignored.
 
 ### 4. Internal Evaluation
 
@@ -202,9 +237,9 @@ Completed reporting includes:
 
 The following components are not implemented:
 
-### Prediction API or Batch Service
+### Production Intake or Batch Service
 
-A supported service would need versioned preprocessing, model loading, input validation, authentication, rate limits, error handling, and reproducible deployment.
+Processing real complaints would require authenticated intake, role-based authorization, approved data handling and integration with downstream case systems. The public API accepts synthetic example IDs only.
 
 ### Dashboard and Human-Review Queue
 
@@ -216,7 +251,7 @@ Production complaint text and outputs would require encryption, access controls,
 
 ### Monitoring
 
-A monitoring system would track data quality, category distributions, routing coverage, review rates, overrides, per-category performance, score and margin distributions, drift, latency, and service health. No live monitoring result exists.
+A production monitoring system would track data quality, category distributions, routing coverage, review rates, overrides, per-category performance, score and margin distributions, drift, latency, and service health. Demo request logs cannot establish accuracy or drift on real complaints.
 
 ### Scheduled Retraining
 
@@ -224,12 +259,11 @@ Retraining would require a versioned label taxonomy, reviewed training data, rep
 
 ### Deployment and Governance Approval
 
-Any deployment would require privacy, security, compliance, model-risk, operational, and stakeholder approval. The current thresholds are project assumptions and are not approved production limits.
+Production deployment would require privacy, security, compliance, model-risk, operational, and stakeholder approval. The current thresholds are project assumptions and are not approved production limits.
 
 ## Security and Privacy Boundaries
 
 - Raw and processed CSV files are local and ignored by Git.
-- Fitted model artifacts are local and ignored by Git.
-- Complaint narratives and row-level predictions are excluded from reports.
-- The repository contains aggregate metrics and public-data workflow code only.
+- The public repository excludes fitted models, CFPB narratives and row-level predictions.
+- The application serves only synthetic narratives and their routing recommendations.
 - Public availability of a narrative does not remove the need for stronger controls in a production environment.

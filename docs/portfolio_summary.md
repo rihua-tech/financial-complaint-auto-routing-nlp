@@ -2,9 +2,9 @@
 
 ## Project Overview
 
-Financial Complaint Auto-Routing with NLP is an end-to-end machine-learning project that classifies public CFPB consumer complaint narratives into eight financial product categories. It combines leakage-safe model evaluation with a human-in-the-loop routing policy that sends weaker or ambiguous model outputs to review.
+Financial Complaint Auto-Routing with NLP is an end-to-end machine-learning project that classifies public CFPB consumer complaint narratives into eight financial product categories. It combines leakage-safe model evaluation with a routing policy that recommends human review for uncertain predictions.
 
-The completed project compares a temporally validated TF-IDF + Linear SVM benchmark with a frozen DistilBERT challenger. It remains an internal notebook-centered prototype and portfolio project, not a deployed production service.
+The [live portfolio demo](https://complaint-router-q2eotyfsja-ue.a.run.app/) runs the frozen V1 TF-IDF + Linear SVM benchmark on 11 synthetic examples. Visitors can compare automatic routing and human-review recommendations without submitting real complaints. V2 DistilBERT remains an offline challenger. The metrics below come from historical CFPB evaluations.
 
 ## Business Problem
 
@@ -40,6 +40,7 @@ Complaint operations teams must route unstructured narratives to the correct pro
 - Python `unittest`
 - Git, GitHub, and GitHub Actions
 - CFPB Consumer Complaint Database API
+- FastAPI, Docker, Artifact Registry and Google Cloud Run for the V1 demo
 
 ## Verified Results
 
@@ -111,7 +112,7 @@ This design treats selective automation as a risk-management problem: coverage m
 - **Reported degradation directly:** Kept the leakage-resistant cohort as the headline result even though the operational sensitivity cohort was more favorable.
 - **Froze the challenger before comparison:** Locked DistilBERT training, tokenizer, model artifact, and development-only routing policy before shared-benchmark and retrospective scoring.
 - **Reported mixed evidence:** Preserved stronger Version 2 classification results alongside higher primary routing risk and category-level weaknesses.
-- **Protected sensitive artifacts:** Kept CSV files, complaint narratives, row-level predictions, and fitted model artifacts out of Git.
+- **Protected research data and models** — Kept CFPB datasets, row-level predictions and fitted models Git-ignored. Packaged the verified V1 pipeline in a private Docker image.
 
 ## Limitations
 
@@ -123,7 +124,7 @@ This design treats selective automation as a risk-management problem: coverage m
 - Thresholds are project assumptions, not stakeholder-approved production limits.
 - The secondary 2025 cohort retains repeated texts and cross-year overlap and is a sensitivity view, not the headline result.
 - The evaluated 2025 sample is no longer an untouched holdout; future model or policy changes require a new untouched validation period.
-- No fairness analysis, production workload study, monitoring result, deployment, or governance approval is claimed.
+- The demo has no operational review queue. Production use would require fairness analysis, workload studies, ongoing model monitoring and governance approval.
 
 ## Portfolio-Ready Description
 

@@ -4,15 +4,21 @@
 
 [![CI](https://github.com/rihua-tech/financial-complaint-auto-routing-nlp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rihua-tech/financial-complaint-auto-routing-nlp/actions/workflows/ci.yml)
 
+**[Open the Live Demo](https://complaint-router-q2eotyfsja-ue.a.run.app/)** · The first request after an idle period may take longer while Cloud Run starts the container.
+
+Choose one of 11 synthetic complaints and click **Run prediction** for real-time inference with **V1 (TF-IDF + Linear SVM)**. FastAPI serves the frozen model and interface from a Docker container on Google Cloud Run. **This portfolio demo is not approved for production use.**
+
+Try **Escrow payment increase** to see an **Auto-Route** recommendation when both score thresholds pass. Then select **Card on a credit report**. The top two scores are too close, so V1 recommends **Human Review**. The demo accepts only preset examples and never forwards a complaint.
+
 ## Project Overview
 
 Financial institutions, fintech firms, and complaint operations teams must route written complaints to the right product team. This applied NLP and Data Science project frames that task as an eight-class classification problem using public CFPB complaint narratives, while preserving a Human Review path for uncertain recommendations.
 
-The offline decision-support prototype compares a TF-IDF + Linear SVM Version 1 benchmark with a frozen DistilBERT Version 2 challenger. Each model uses its own development-selected routing policy to return either an Auto-Route recommendation or Human Review. Neither model makes legal or factual determinations, and the repository is not a deployed complaint-routing service.
-
-**Final outcome:** Retain Version 1 as the temporally validated benchmark. Version 2 improved aggregate classification and coverage, but remains a frozen challenger pending evidence from a new untouched future period.
+The research compares the temporally validated V1 benchmark with **V2 (DistilBERT)**, an offline challenger. Each frozen model has its own development-selected routing policy. All metrics below come from offline evaluation.
 
 ## Key Results
+
+**Routed accuracy** is the percentage of automatically routed complaints assigned to the correct category. It excludes Human Review cases. **Coverage** is the share of all complaints recommended for automatic routing.
 
 - **Leakage audit:** 3,876 of 9,840 original test rows (39.39%) overlapped training; corrected group-aware evaluation reduced development/final-test normalized-text overlap to zero.
 - **Shared 2024 benchmark:** DistilBERT improved Macro F1 from 0.7671 to 0.7949 and routing coverage from 77.05% to 81.77%.
@@ -37,7 +43,7 @@ The offline decision-support prototype compares a TF-IDF + Linear SVM Version 1 
 
 ![Financial Complaint Auto-Routing NLP Architecture](assets/architecture-overview.png)
 
-Public CFPB complaint data flows through leakage-safe preparation, parallel V1/V2 modeling, model-specific selective-routing rules, an Auto-Route recommendation or Human Review, and matched and temporal evaluation.
+The figure shows the offline research workflow, from public CFPB data through parallel V1/V2 modeling, selective routing and temporal evaluation. See the [live V1 serving architecture](docs/system_design.md#public-demo-architecture) for the browser-to-model request path.
 
 ## Business Problem and Workflow
 
@@ -137,25 +143,24 @@ The 49,225-row secondary cohort retains repeated texts and cross-year overlap, s
 - **Transformer NLP:** PyTorch, Transformers, DistilBERT
 - **Evaluation:** group-aware cross-validation, temporal validation, selective routing, error analysis
 - **Visualization:** Matplotlib, Seaborn
+- **Demo serving and deployment** — FastAPI, Docker, Artifact Registry and Google Cloud Run
 - **Engineering:** Git, GitHub Actions, `unittest`
 
-CI installs the pinned Version 1 requirements, checks syntax and imports, and runs mocked ingestion and routing-rule tests. It does not execute data-dependent notebooks, retrain either model, or reproduce local model artifacts.
+CI checks dependencies, syntax and imports and runs unit tests for ingestion, inference, routing and the API. It does not execute data-dependent notebooks, retrain either model, or reproduce local model artifacts.
 
 ## Reproduce
 
 1. Use Python 3.11.15 and install Version 1 dependencies with `python -m pip install -r requirements.txt`.
 2. Run Notebooks 01–05 in order, then Notebook 07 for locked temporal validation; Notebook 06 is the standalone course-submission notebook.
 3. For Version 2, create a separate environment from `requirements-v2.txt` and run Notebooks 08–11 in order.
-4. Keep raw and processed data plus fitted/frozen model artifacts local and Git-ignored; Notebooks 10–11 require the local artifact created by Notebook 09.
+4. Keep research data and fitted model artifacts in local, Git-ignored paths for notebook runs. Notebooks 10–11 require the local artifact created by Notebook 09.
 5. Use the exact locked environment in the [2025 validation protocol](reports/2025_validation_protocol.md) when reproducing Notebook 07.
 
 `requirements.txt` records the validated Version 1 Python 3.11.15 environment; `requirements-v2.txt` pins the separate Version 2 environment. Exact pins improve reproducibility but do not guarantee identical behavior across operating systems or hardware.
 
 ## Project Status
 
-**Completed:** leakage-safe V1 benchmark, selective-routing evaluation, 2025 temporal validation, frozen DistilBERT challenger, and matched V1/V2 evaluation.
-
-**Scope:** offline decision-support research prototype. No deployed prediction API, operational review queue, production monitoring, automated retraining, or stakeholder-approved operating policy is included. Local data and fitted model artifacts remain Git-ignored.
+The public V1 demo illustrates routing recommendations only. It has no live complaint intake, operational review queue or approved production policy.
 
 ## Limitations
 
@@ -163,7 +168,7 @@ CI installs the pinned Version 1 requirements, checks syntax and imports, and ru
 - Historical narratives and labels may include ambiguity, selection bias, and label noise; exact normalized-text matching does not detect paraphrased near-duplicates.
 - Class imbalance favors the dominant credit-reporting category in weighted metrics, while smaller categories and routed subsets yield less-stable estimates.
 - V1 decision scores and V2 softmax scores and margins are uncalibrated signals; V2 also truncates a material share of narratives at 256 tokens, and both routing policies use project-defined rather than stakeholder-approved thresholds.
-- Operational use would require privacy, security, fairness, monitoring, access, retention, audit, compliance, and governance controls that this offline prototype does not implement.
+- Operational use would require additional privacy, security, fairness, monitoring, access, retention, audit, compliance and governance controls.
 - The primary 2025 evidence weakened versus 2024 and is now exhausted as unbiased validation evidence; future changes require a new untouched period.
 
 ## Roadmap
@@ -178,13 +183,14 @@ CI installs the pinned Version 1 requirements, checks syntax and imports, and ru
 | --- | --- |
 | `notebooks/01–07` | V1 data, modeling, routing, and temporal validation |
 | `notebooks/08–11` | DistilBERT challenger and V1/V2 comparison |
-| `src/` | Reusable ingestion and routing logic |
-| `tests/` | Mocked ingestion and routing-rule tests |
+| `src/` | Ingestion, text preparation, frozen V1 inference and routing rules |
+| `app/` | FastAPI endpoints, synthetic catalog and browser interface |
+| `tests/` | Unit tests and browser regression checks |
 | `reports/` | Evaluation results, figures, protocols, and model cards |
 | `docs/` | Business context, methodology, system design, and portfolio notes |
 | `requirements.txt` / `requirements-v2.txt` | Separate pinned V1 and V2 environments |
 
-Raw and processed CSV files, complaint narratives, row-level predictions, and fitted model artifacts remain local and Git-ignored.
+Research datasets, row-level predictions and fitted models stay out of Git. The private serving image includes the verified V1 pipeline.
 
 ## Documentation and Evidence
 

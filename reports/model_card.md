@@ -1,6 +1,6 @@
 # Model Card: Version 1 Financial Complaint Router
 
-Status: Internal Version 1 prototype with completed 2024 internal evaluation and 2025 out-of-time validation. **Not approved for production use.**
+Frozen V1 powers the [public portfolio demo](https://complaint-router-q2eotyfsja-ue.a.run.app/). **It is not approved for production use.** The 2024 internal evaluation and 2025 out-of-time validation measure offline performance on sampled CFPB data.
 
 ## Model Details
 
@@ -9,13 +9,21 @@ Status: Internal Version 1 prototype with completed 2024 internal evaluation and
 | Model | TF-IDF + Linear SVM |
 | Version | Version 1 |
 | Task | Eight-class complaint product-category classification |
-| Input | Public CFPB consumer complaint narrative |
+| Input | Public CFPB narratives for research and preset synthetic narratives for the demo |
 | Output | Predicted CFPB product category and uncalibrated decision scores |
 | Framework | Scikit-learn `Pipeline` |
 | Selection objective | Development cross-validation Macro F1 |
-| Artifact status | Fitted pipeline stored locally and excluded from Git |
+| Artifact status | Fitted pipeline excluded from Git and packaged in a private Docker image |
 
-The model converts complaint narratives into sparse TF-IDF features and applies a Linear SVM classifier. It supports an internal human-in-the-loop routing experiment; it is not a production decision engine.
+The model converts complaint narratives into sparse TF-IDF features and applies a Linear SVM classifier. The DistilBERT challenger (V2) remains offline.
+
+## Public Demonstration
+
+Visitors can compare the predicted category, decision score and routing explanation across 11 synthetic examples. The API accepts only a catalog ID. The server retrieves the corresponding text and runs the frozen pipeline on demand. The examples illustrate the routing policy and provide no estimate of accuracy on new complaints.
+
+An **Auto-Route** result recommends a product category when both [routing thresholds](#routing-policy) pass. **Human Review** signals that the model lacks sufficient evidence to recommend automatic routing. Neither result sends a complaint to a team or creates a review case.
+
+Please keep personal and financial information out of requests and URLs. The API rejects free text and extra fields. Application logs omit complaint text, request bodies and visitor identifiers. The hosting provider may record request metadata such as IP addresses, URLs and timing. See the [serving architecture](../docs/system_design.md#public-demo-architecture).
 
 ## Intended Use
 
@@ -51,7 +59,7 @@ The model must not be used to:
 - Target field: `product`.
 - 2025 out-of-time sample: 50,000 raw rows evaluated once under the committed locked protocol.
 
-Raw and processed CSV files remain local and Git-ignored. Complaint narratives and row-level predictions are not committed.
+Raw and processed CSV files remain local and Git-ignored. The repository excludes CFPB narratives and row-level predictions.
 
 ### Eight-Category Scope
 
@@ -73,7 +81,7 @@ The workflow uses light cleaning:
 - trim surrounding whitespace; and
 - preserve most punctuation, wording, and phrase structure for TF-IDF.
 
-The fitted pipeline learns TF-IDF vocabulary and weights only from its training partition. Cleaning and feature construction must remain consistent for any future inference implementation.
+The fitted pipeline learns TF-IDF vocabulary and weights only from its training partition. The demo applies the same cleaning and reuses the frozen vocabulary and weights.
 
 ## Duplicate-Leakage Remediation
 
@@ -123,7 +131,7 @@ Week 8 used development out-of-fold decision scores to select a two-threshold po
 | Minimum top decision score | 0.08 |
 | Minimum top-two score margin | 0.73 |
 
-Both thresholds must pass for an automatic-routing recommendation. Tied, invalid, non-finite, low-top-score, or low-margin inputs require human review.
+Both thresholds are inclusive. Tied, invalid, non-finite or below-threshold model scores require human review. Invalid API requests are rejected before inference.
 
 Linear SVM decision scores and top-two margins are **not calibrated probabilities**.
 
@@ -205,7 +213,7 @@ An operational system would also need reviewers to record outcomes and override 
 
 ## Monitoring Recommendations
 
-Before and during any future controlled deployment, establish:
+The following monitoring recommendations would help a future operator evaluate routing quality and risk.
 
 - input validation, missing-text rates, and text-length monitoring;
 - label and predicted-category distribution monitoring;
@@ -217,7 +225,7 @@ Before and during any future controlled deployment, establish:
 - privacy, security, incident-response, and audit-log controls; and
 - explicit thresholds for review, rollback, recalibration, or retraining.
 
-These are recommendations only. A production monitoring system has not been implemented.
+The demo records limited operational events. It has no production model monitoring. Before any production use, the responsible teams would need to approve a monitoring plan, assign owners and define escalation criteria.
 
 ## 2025 Validation Status
 
@@ -227,10 +235,9 @@ These results do not authorize changes to the locked thresholds and do not estab
 
 ## Artifact, Deployment, and Approval Status
 
-- The fitted pipeline is local at `models/best_tfidf_classifier.joblib`.
-- The artifact is Git-ignored and is not committed.
-- A production prediction API, dashboard, secure storage layer, and monitoring service are not implemented.
-- Privacy, security, compliance, governance, and stakeholder approvals have not been completed.
+- The serving process verifies the fitted pipeline's size and SHA-256 checksum before loading it. The public interface provides no model download.
+- FastAPI serves the synthetic demo on Google Cloud Run. Production complaint intake, secure case storage, reviewer workflows and model monitoring remain outside its scope.
+- Production use would require privacy, security, compliance, governance and stakeholder approvals.
 - **This model is not approved for production use.**
 
 See the [results summary](results_summary.md) for consolidated 2024 and 2025 tables, the [2025 holdout report](2025_holdout_results.md) for the temporal evaluation, and the [routing visualization](figures/routing_decision_score_summary.png) for the original 2024 routing analysis.
