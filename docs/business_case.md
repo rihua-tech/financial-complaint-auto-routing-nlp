@@ -18,7 +18,7 @@ The prototype is relevant to:
 
 It is a decision-support prototype, not a production service or replacement for existing review obligations.
 
-## Completed Internal Prototype
+## Offline Research
 
 The completed project:
 
@@ -35,7 +35,11 @@ The completed project:
 11. compares the two frozen models and their separate development-selected routing policies on the shared 6,609-row 2024 benchmark; and
 12. compares them retrospectively on the existing 2025 primary and secondary cohorts.
 
-Both fitted model artifacts are stored only in local, Git-ignored paths. No supported API, CLI, batch service, dashboard, or deployed inference system is provided.
+## Public Portfolio Demo
+
+The [live demo](https://complaint-router-q2eotyfsja-ue.a.run.app/) shows how the frozen V1 model recommends a category or flags a case for review. Visitors choose from 11 synthetic examples. The API accepts only example IDs and has no connection to complaint intake or a review queue.
+
+Both fitted models remain Git-ignored. The private Docker image includes the verified V1 pipeline. V2 DistilBERT remains an offline challenger. The results below measure performance on historical CFPB samples.
 
 ## Verified Version 1 Benchmark Results
 
@@ -130,7 +134,7 @@ Subject to controlled operational evaluation and governance, a similar workflow 
 - aggregate visibility into model errors and review volumes; and
 - auditable experimentation with routing rules.
 
-The project does not claim realized cost savings, guaranteed workload reduction, deployment, regulatory approval, or production readiness.
+The public demo illustrates the proposed workflow. It provides no evidence of realized cost savings, workload reduction, regulatory approval or production readiness.
 
 ## Limitations and Production Considerations
 
@@ -141,7 +145,7 @@ The project does not claim realized cost savings, guaranteed workload reduction,
 - Linear SVM decision scores and DistilBERT softmax scores and margins are uncalibrated model signals, not probabilities.
 - The separate Version 1 and Version 2 routing thresholds are project assumptions, not stakeholder-approved operating limits.
 - Version 2 has materially greater artifact-size, compute, dependency, deployment, and maintenance requirements; either model would require privacy, monitoring, and governance controls.
-- No fairness study, calibration study, production workload study, or live monitoring has been completed.
+- No fairness, calibration or production workload study has been completed. Demo logs cannot establish model performance on real intake.
 - Complaint narratives may contain sensitive information.
 
 Before production consideration, the workflow would require controlled operational evaluation, privacy and security review, compliance and governance approval, category-specific error-cost decisions, human-review procedures, monitoring, drift controls, secure storage, audit logging, and incident-response ownership.

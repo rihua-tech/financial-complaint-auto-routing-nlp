@@ -152,7 +152,7 @@ The 2025 sample is no longer an untouched, unbiased holdout. It cannot be reused
 - `src/routing_rules.py`: reusable routing-rule logic.
 - `tests/test_routing_rules.py`: focused routing-rule tests.
 
-The fitted pipeline is local and Git-ignored. No supported API, CLI, batch service, dashboard, or deployed inference system is provided.
+The [public V1 demo](system_design.md#public-demo-architecture) applies the frozen TF-IDF + Linear SVM pipeline and its original routing thresholds to 11 synthetic examples. FastAPI accepts only example IDs. Both fitted models remain Git-ignored. The private Docker image includes the verified V1 artifact, while the V2 DistilBERT challenger stays offline.
 
 ## Subsequent Version 2 Work — Completed
 

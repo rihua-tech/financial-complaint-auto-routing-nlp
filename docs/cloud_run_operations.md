@@ -1,15 +1,29 @@
 # Financial Complaint Router operations
 
+## Authorized public demonstration
+
+The [public demo](https://complaint-router-q2eotyfsja-ue.a.run.app/) serves
+frozen V1 on 11 synthetic examples. The owner authorized public invocation
+for the reviewed, rate-limited release. The IAM invoker check remains
+enabled. The only exception to the private baseline is an unconditional
+service-level `roles/run.invoker` grant to `allUsers`. The image repository
+remains private.
+
+Service IAM applies to every reachable revision, including tagged URLs.
+Keep all traffic pinned to the verified revision with no traffic tags.
+The original rollback revision lacks rate limiting and must stay private.
+This release approval does not authorize future releases or production use.
+
 ## Private baseline
 
 The service is named `complaint-router`. Its project, region, revision, image
 digest and deployment status belong in the private release record. This page
 uses placeholders for them. See [Private settings](#private-settings).
 
-* HTTPS ingress accepts internet traffic. The IAM invoker check requires
-  authentication and invocation permission. Keep project and service policies
-  free of public grants. Protect the private Docker repository, local images
-  and build cache independently.
+* Under the private baseline, HTTPS ingress accepts internet traffic but
+  invocation requires authentication and permission. Keep project and service
+  policies free of public grants in this state. Protect the private Docker
+  repository, local images and build cache independently in both states.
 * Deploy only by verified image digest. The image contains the trusted V1
   model. Each process checks the artifact size and SHA-256 before loading it.
   The model version is `v1-4514e7e49e30`.
@@ -22,7 +36,7 @@ uses placeholders for them. See [Private settings](#private-settings).
   can be briefly exceeded. Startup and shutdown can incur charges. A cold
   start can delay the initial HTML before any browser feedback appears.
 
-## Candidate controls
+## Application controls
 
 The browser loads synthetic examples and waits for **Run prediction**. Slow
 API requests show extra feedback after four seconds and time out after 30.
@@ -45,7 +59,7 @@ while a query on that endpoint consumes capacity and is rejected.
 
 A 30-per-visitor rule would require a trusted visitor identity. A socket peer
 can be a shared proxy and forwarded headers can contain caller-supplied data.
-The candidate ignores them, stores no visitor IDs and uses shared limits.
+The application ignores them, stores no visitor IDs and uses shared limits.
 One visitor can consume the allowance. Restarts clear counters and each
 additional worker or instance has a separate allowance. Bursts, health checks
 and rejected requests can still consume resources. These controls cannot
@@ -61,9 +75,9 @@ revalidation. HTML, API responses and errors use `no-store`.
 
 ## Spending and monitoring
 
-The project owner reports a **$5 monthly budget alert** and a separate
-**$5 Cloud Run spend cap**. These settings were not inspected during local
-hardening. Before public release, confirm the project, monthly period,
+The project owner confirmed a **$5 monthly budget alert** and a separate
+**$5 Cloud Run spend cap** for the public release. Before each future
+public release, confirm the project, monthly period,
 notification recipients, alert thresholds, Cloud Run coverage and active
 cap status in Billing. Check for unexpected traffic, HTTP 429/5xx responses,
 instance time and network egress when investigating a cost increase.
@@ -137,6 +151,14 @@ $baselineDigest = $settings.ROUTER_BASELINE_DIGEST
 ```
 
 ## Private release procedure (future authorization required)
+
+**Steps A–D require a verified private service.** If the demo is public,
+obtain authorization to interrupt access and follow [emergency withdrawal](#emergency-withdrawal-of-anonymous-access)
+before starting step A. Allow time for IAM propagation. Verify the invoker
+check is enabled, no public grants remain and anonymous health and prediction
+requests return 401 or 403 on every URL. Confirm authenticated access still
+works. Stop if any check fails. Zero normal traffic alone cannot protect a
+tagged revision on a public service.
 
 Use PowerShell 5.1 or newer at the repository root, with `complaint-deploy`
 activated, a local Linux Docker engine with a manifest descriptor, and the
@@ -518,7 +540,11 @@ the authorized withdrawal procedure below and require anonymous rejection.
 
 ## Emergency withdrawal of anonymous access
 
-PowerShell commands below are for a future authorized incident response.
+Use this procedure only with authorization for incident response, a return
+to private operation or rollback. Complete it before directing any traffic
+to the original revision. A successful IAM update alone does not confirm
+withdrawal. Repeat the access checks after propagation if results differ
+across URLs or requests.
 Load the [private settings](#private-settings) first.
 Verify the account, project number and service before making changes.
 Inspect project, inherited and service-level permissions. If a broad grant

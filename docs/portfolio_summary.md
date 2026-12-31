@@ -2,9 +2,9 @@
 
 ## Project Overview
 
-Financial Complaint Auto-Routing with NLP is an end-to-end machine-learning project that classifies public CFPB consumer complaint narratives into eight financial product categories. It combines leakage-safe model evaluation with a human-in-the-loop routing policy that sends weaker or ambiguous model outputs to review.
+Financial Complaint Auto-Routing with NLP is an end-to-end machine-learning project that classifies public CFPB consumer complaint narratives into eight financial product categories. It combines leakage-safe model evaluation with a routing policy that recommends human review for uncertain predictions.
 
-The completed project compares a temporally validated TF-IDF + Linear SVM benchmark with a frozen DistilBERT challenger. It remains an internal notebook-centered prototype and portfolio project, not a deployed production service.
+The [live portfolio demo](https://complaint-router-q2eotyfsja-ue.a.run.app/) runs the frozen V1 TF-IDF + Linear SVM benchmark on 11 synthetic examples. Visitors can compare automatic routing and human-review recommendations without submitting real complaints. V2 DistilBERT remains an offline challenger. The metrics below come from historical CFPB evaluations.
 
 ## Business Problem
 
@@ -12,15 +12,15 @@ Complaint operations teams must route unstructured narratives to the correct pro
 
 ## Technical Approach
 
-1. Acquired and validated a monthly-balanced, daily-stratified 50,000-row 2024 CFPB sample.
+1. Acquired and validated a 50,000-row 2024 CFPB sample balanced by month and stratified by day.
 2. Applied light text cleaning and aggregate data-quality checks.
 3. Detected duplicate-text leakage in the original row-level split.
-4. Removed conflicting-label text groups and repeated same-label rows, leaving 33,042 leakage-safe modeling rows.
+4. Removed conflicting-label text groups and repeated same-label rows, leaving 33,042 unique normalized texts.
 5. Created a group-aware 26,433-row development set and 6,609-row final internal test set with zero normalized-text overlap.
 6. Compared TF-IDF pipelines using Logistic Regression, Multinomial Naive Bayes, and Linear SVM.
 7. Selected Linear SVM with five-fold group-aware development cross-validation and Macro F1.
 8. Evaluated the model with overall, weighted, macro, and per-category metrics plus a confusion matrix.
-9. Selected two routing thresholds from development out-of-fold decision scores and evaluated the locked policy once on the final test set.
+9. Selected two routing thresholds from development out-of-fold (OOF) decision scores and evaluated the locked policy once on the final test set.
 10. Added tested routing-rule logic for threshold boundaries, invalid inputs, ties, and class-order safety.
 11. Precommitted a two-phase 2025 holdout protocol and reproduced the complete 2024 reference before opening the out-of-time sample.
 12. Evaluated the unchanged model and routing policy on leakage-resistant and operational 2025 cohorts, including classification, routing, category-risk, and descriptive drift analysis.
@@ -31,15 +31,16 @@ Complaint operations teams must route unstructured narratives to the correct pro
 ## Tech Stack
 
 - Python
-- Pandas and NumPy
+- pandas and NumPy
 - Jupyter Notebook
-- Scikit-learn pipelines
+- scikit-learn pipelines
 - TF-IDF, Logistic Regression, Multinomial Naive Bayes, and Linear SVM
 - PyTorch, Transformers, DistilBERT, and Hugging Face tokenization
 - Matplotlib and Seaborn
 - Python `unittest`
 - Git, GitHub, and GitHub Actions
 - CFPB Consumer Complaint Database API
+- FastAPI, Docker, Artifact Registry and Google Cloud Run for the V1 demo
 
 ## Verified Results
 
@@ -59,7 +60,7 @@ Complaint operations teams must route unstructured narratives to the correct pro
 | Minimum top-two score margin | 0.73 |
 | Auto-routing coverage | 77.05% |
 | Human-review rate | 22.95% |
-| Auto-routed accuracy | 95.03% |
+| Routed accuracy | 95.03% |
 | Auto-routed misroute rate | 4.97% |
 
 Both thresholds must pass for an automatic-routing recommendation. Linear SVM decision scores and margins are not calibrated probabilities.
@@ -79,7 +80,7 @@ The 30,156-row primary leakage-resistant cohort is the headline result. It exclu
 | Weighted F1 | 0.8306 |
 | Auto-routing coverage | 72.51% |
 | Human-review rate | 27.49% |
-| Auto-routed accuracy | 92.03% |
+| Routed accuracy | 92.03% |
 | Auto-routed misroute rate | 7.97% |
 
 The honest headline is weaker temporal generalization: compared with the locked 2024 reference, primary accuracy fell by 0.0397, Weighted F1 by 0.0408, routing coverage by 0.0453, and routed accuracy by 0.0300, while review and misroute rates each increased by 0.0453 and 0.0300, respectively. Category-level analysis found both improvements and declines, and drift diagnostics documented changes in label mix, text, locked-vocabulary use, decision scores, and margins without assigning a cause.
@@ -102,7 +103,7 @@ This design treats selective automation as a risk-management problem: coverage m
 
 - **Corrected evaluation leakage:** Replaced a row-level split after finding that 39.39% of the original test rows shared normalized text with training.
 - **Used group-aware validation:** Kept normalized-text groups together during splitting and cross-validation.
-- **Protected the final test fold:** Selected the model and routing thresholds using development data only.
+- **Protected the final test set:** Selected the model and routing thresholds using development data only.
 - **Prioritized Macro F1:** Evaluated category balance rather than relying on majority-influenced accuracy alone.
 - **Kept preprocessing in the pipeline:** Learned TF-IDF vocabulary and weights only from training folds.
 - **Mapped scores safely:** Used the fitted classifier's `classes_` order instead of assuming a frequency-based category order.
@@ -111,7 +112,7 @@ This design treats selective automation as a risk-management problem: coverage m
 - **Reported degradation directly:** Kept the leakage-resistant cohort as the headline result even though the operational sensitivity cohort was more favorable.
 - **Froze the challenger before comparison:** Locked DistilBERT training, tokenizer, model artifact, and development-only routing policy before shared-benchmark and retrospective scoring.
 - **Reported mixed evidence:** Preserved stronger Version 2 classification results alongside higher primary routing risk and category-level weaknesses.
-- **Protected sensitive artifacts:** Kept CSV files, complaint narratives, row-level predictions, and fitted model artifacts out of Git.
+- **Protected research data and models** — Kept CFPB datasets, row-level predictions and fitted models Git-ignored. Packaged the verified V1 pipeline in a private Docker image.
 
 ## Limitations
 
@@ -123,7 +124,7 @@ This design treats selective automation as a risk-management problem: coverage m
 - Thresholds are project assumptions, not stakeholder-approved production limits.
 - The secondary 2025 cohort retains repeated texts and cross-year overlap and is a sensitivity view, not the headline result.
 - The evaluated 2025 sample is no longer an untouched holdout; future model or policy changes require a new untouched validation period.
-- No fairness analysis, production workload study, monitoring result, deployment, or governance approval is claimed.
+- The demo has no operational review queue. Production use would require fairness analysis, workload studies, ongoing model monitoring and governance approval.
 
 ## Portfolio-Ready Description
 
