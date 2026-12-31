@@ -147,7 +147,7 @@ The corrected fitted pipeline is saved locally at `models/best_tfidf_classifier.
 | Scikit-learn | 1.9.0 |
 | Pandas | 3.0.3 |
 | NumPy | 2.4.6 |
-| Model size | 3,392,109 bytes (3.23 MB) |
+| Model size | 3,392,109 bytes (3.23 MiB) |
 
 ## Business Routing Metrics
 
